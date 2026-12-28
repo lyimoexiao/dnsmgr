@@ -1,0 +1,103 @@
+# PHP 语法、Composer 依赖和应用启动的 CI。
+# - PHP 8.2 / 8.3 矩阵
+# - 检查所有 PHP 文件语法
+# - 校验 composer.json / composer.lock 并安装依赖
+# - 启动 ThinkPHP 控制台和路由作为 smoke test
+# - PHP 8.3 下用 SQLite 跑一次全新安装，验证安装 SQL
+
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3']
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, ftp, gd, mbstring, openssl, pdo_sqlite, sockets, sqlite3, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate composer.json
+        run: composer validate --no-check-publish
+
+      - name: Install dependencies
+        run: composer install --no-dev --no-interaction --no-progress --prefer-dist --ignore-platform-req=ext-ssh2
+
+      - name: PHP syntax check
+        run: |
+          set -euo pipefail
+          find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 -P4 php -l
+
+      - name: Boot smoke test
+        run: |
+          set -euo pipefail
+          php think list >/dev/null
+          php think route:list >/dev/null
+
+      - name: SQLite install smoke test
+        if: matrix.php == '8.3'
+        run: |
+          set -euo pipefail
+          mkdir -p database
+          cat > .env <<'ENV'
+          APP_DEBUG = true
+
+          [APP]
+          DEFAULT_TIMEZONE = Asia/Shanghai
+          HOST = http://127.0.0.1:8000
+
+          [DATABASE]
+          TYPE = sqlite
+          DATABASE = database/dnsmgr.db
+          PREFIX = dnsmgr_
+          DEBUG = false
+
+          [LANG]
+          default_lang = zh-cn
+          ENV
+          php -S 127.0.0.1:8000 -t public public/router.php >/tmp/dnsmgr-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/install >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+
+          curl -fsS http://127.0.0.1:8000/install >/dev/null
+          curl -fsS -X POST \
+            -d 'admin_username=admin&admin_password=Test123456' \
+            http://127.0.0.1:8000/install | grep -q '"code":1'
+          curl -fsS http://127.0.0.1:8000/login | grep -q 'id="login-form"'
+
+      - name: Show server log on failure
+        if: failure() && matrix.php == '8.3'
+        run: cat /tmp/dnsmgr-server.log || true
