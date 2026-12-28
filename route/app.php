@@ -26,7 +26,9 @@ Route::any('/login', 'auth/login')->middleware(SessionInit::class)
 ->middleware(ViewOutput::class);
 Route::get('/verifycode', 'auth/verifycode')->middleware(SessionInit::class);
 Route::post('/auth/totp', 'auth/totp')->middleware(SessionInit::class);
-Route::get('/logout', 'auth/logout');
+Route::get('/oidc/login', 'oidc/login')->middleware(SessionInit::class);
+Route::get('/oidc/callback', 'oidc/callback')->middleware(SessionInit::class);
+Route::get('/logout', 'auth/logout')->middleware(SessionInit::class);
 Route::any('/quicklogin', 'auth/quicklogin');
 Route::any('/dmtask/status', 'dmonitor/status');
 Route::any('/optimizeip/status', 'optimizeip/status');
@@ -38,8 +40,10 @@ Route::group(function () {
     Route::any('/', 'index/index');
     Route::post('/changeskin', 'index/changeskin');
     Route::get('/cleancache', 'index/cleancache');
-    Route::any('/setpwd', 'index/setpwd');
+    Route::any('/setpwd', 'index/setpwd')->middleware(SessionInit::class);
     Route::any('/totp/:action', 'index/totp');
+    Route::post('/oidc/bind', 'oidc/bind_start')->middleware(SessionInit::class);
+    Route::post('/oidc/unbind', 'oidc/unbind')->middleware(SessionInit::class);
     Route::get('/test', 'index/test');
 
     Route::post('/user/data', 'user/user_data');
@@ -167,6 +171,7 @@ Route::group(function () {
     Route::get('/schedule/stask', 'schedule/stask');
 
     Route::get('/system/loginset', 'system/loginset');
+    Route::post('/system/oidcdiscover', 'system/oidcdiscover');
     Route::get('/system/noticeset', 'system/noticeset');
     Route::get('/system/proxyset', 'system/proxyset');
     Route::post('/system/set', 'system/set');

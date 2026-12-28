@@ -2,16 +2,103 @@
 {block name="title"}登录设置{/block}
 {block name="main"}
 <div class="row">
-<div class="col-xs-12 col-sm-8 col-lg-6 center-block" style="float: none;">
+<div class="col-xs-12 col-sm-10 col-lg-8 center-block" style="float: none;">
 <div class="panel panel-info">
 <div class="panel-heading"><h3 class="panel-title">登录验证码设置</h3></div>
-<div class="panel-body">
+<div class="panel-body form-horizontal">
     <div class="form-group">
-        <div class="form-group">
-            <label class="col-sm-3 control-label">开启图形验证码</label>
-            <div class="col-sm-9"><div class="material-switch"><input id="vocde_switch" type="checkbox" {if config_get('vcode', '1')=='1'}checked{/if} onchange="setvcode()"><label for="vocde_switch" class="label-primary"></label></div></div>
-        </div>
+        <div class="col-sm-3 control-label">开启图形验证码</div>
+        <div class="col-sm-9"><div class="material-switch"><input id="vocde_switch" type="checkbox" {if config_get('vcode', '1')=='1'}checked{/if} onchange="setvcode()"><label for="vocde_switch" class="label-primary"></label></div></div>
     </div>
+</div>
+</div>
+
+<div class="panel panel-info">
+<div class="panel-heading"><h3 class="panel-title">OIDC 单点登录</h3></div>
+<div class="panel-body">
+    {if !$oidc_table_ready}
+    <div class="alert alert-warning">数据库尚未升级，请先访问 <a href="/">后台首页</a> 完成升级，否则 OIDC 绑定不可用。</div>
+    {/if}
+    {if config_get('oidc_enabled', '0') == '1' && !$oidc_available}
+    <div class="alert alert-warning">OIDC 已启用，但配置不完整或数据库未升级，登录页不会显示 OIDC 按钮。</div>
+    {/if}
+    {if config_get('oidc_disable_password', '0') == '1' && !$oidc_bound_admin}
+    <div class="alert alert-danger">当前没有已绑定 OIDC 的管理员。建议立即执行 <code>php think reset oidc_only</code> 恢复密码登录。</div>
+    {/if}
+    <form class="form-horizontal" id="oidc-form" onsubmit="return saveOidc()">
+        <div class="form-group">
+            <div class="col-sm-3 control-label">启用 OIDC</div>
+            <div class="col-sm-9"><div class="material-switch"><input id="oidc_enabled" type="checkbox" {if config_get('oidc_enabled', '0')=='1'}checked{/if}><label for="oidc_enabled" class="label-primary"></label></div></div>
+        </div>
+        <div class="form-group">
+            <label class="col-sm-3 control-label" for="oidc_name">按钮名称</label>
+            <div class="col-sm-9"><input type="text" class="form-control" id="oidc_name" name="oidc_name" value="{:config_get('oidc_name', 'OIDC 登录')}" placeholder="OIDC 登录"></div>
+        </div>
+        <div class="form-group">
+            <label class="col-sm-3 control-label" for="oidc_issuer">Issuer</label>
+            <div class="col-sm-9"><input type="url" class="form-control" id="oidc_issuer" name="oidc_issuer" value="{:config_get('oidc_issuer', '')}" placeholder="https://keycloak.example.com/realms/main"></div>
+        </div>
+        <div class="form-group">
+            <label class="col-sm-3 control-label" for="oidc_client_id">Client ID</label>
+            <div class="col-sm-9"><input type="text" class="form-control" id="oidc_client_id" name="oidc_client_id" value="{:config_get('oidc_client_id', '')}" autocomplete="off"></div>
+        </div>
+        <div class="form-group">
+            <label class="col-sm-3 control-label" for="oidc_client_secret">Client Secret</label>
+            <div class="col-sm-9"><input type="password" class="form-control" id="oidc_client_secret" name="oidc_client_secret" value="" autocomplete="new-password" placeholder="{$oidc_secret_placeholder}"></div>
+        </div>
+        <div class="form-group">
+            <label class="col-sm-3 control-label" for="oidc_scopes">Scopes</label>
+            <div class="col-sm-9"><input type="text" class="form-control" id="oidc_scopes" name="oidc_scopes" value="{:config_get('oidc_scopes', 'openid profile email')}" placeholder="openid profile email"></div>
+        </div>
+        <div class="form-group">
+            <label class="col-sm-3 control-label" for="oidc_token_auth_method">Token 认证方式</label>
+            <div class="col-sm-9">
+                <select class="form-control" id="oidc_token_auth_method" name="oidc_token_auth_method">
+                    <option value="client_secret_post" {if config_get('oidc_token_auth_method', 'client_secret_post')=='client_secret_post'}selected{/if}>client_secret_post</option>
+                    <option value="client_secret_basic" {if config_get('oidc_token_auth_method')=='client_secret_basic'}selected{/if}>client_secret_basic</option>
+                    <option value="none" {if config_get('oidc_token_auth_method')=='none'}selected{/if}>none（公共客户端 + PKCE）</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="col-sm-3 control-label" for="oidc_callback">回调地址</label>
+            <div class="col-sm-9">
+                <div class="input-group">
+                    <input type="text" class="form-control" id="oidc_callback" value="{$oidc_callback}" readonly onclick="this.select()"/>
+                    <span class="input-group-btn"><button type="button" class="btn btn-default" onclick="copyOidcCallback()">复制</button></span>
+                </div>
+                <span class="help-block">把此地址加入 IdP 的 Redirect URI / Valid Redirect URIs 白名单。</span>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="col-sm-3 control-label" for="oidc_redirect_uri">回调地址覆盖</label>
+            <div class="col-sm-9">
+                <input type="url" class="form-control" id="oidc_redirect_uri" name="oidc_redirect_uri" value="{:config_get('oidc_redirect_uri', '')}" placeholder="留空自动使用上方地址">
+                <span class="help-block">仅在反向代理导致自动地址不正确时填写。</span>
+            </div>
+        </div>
+        <div class="form-group">
+            <div class="col-sm-3 control-label">自动创建用户</div>
+            <div class="col-sm-9">
+                <div class="material-switch"><input id="oidc_auto_create" type="checkbox" {if config_get('oidc_auto_create', '1')=='1'}checked{/if}><label for="oidc_auto_create" class="label-primary"></label></div>
+                <span class="help-block">首次 OIDC 登录时自动创建普通用户，不授予任何域名权限。</span>
+            </div>
+        </div>
+        <div class="form-group">
+            <div class="col-sm-3 control-label">仅 OIDC 登录</div>
+            <div class="col-sm-9">
+                <div class="material-switch"><input id="oidc_disable_password" type="checkbox" {if config_get('oidc_disable_password', '0')=='1'}checked{/if}><label for="oidc_disable_password" class="label-primary"></label></div>
+                <span class="help-block">开启后禁用账号密码登录。必须至少有一个管理员已绑定 OIDC；忘记时执行 <code>php think reset oidc_only</code>。</span>
+            </div>
+        </div>
+        <div class="form-group">
+            <div class="col-sm-offset-3 col-sm-9">
+                <button type="button" class="btn btn-default" onclick="testOidc()"><i class="fa fa-plug"></i> 测试连接</button>
+                <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> 保存</button>
+            </div>
+        </div>
+    </form>
+    <div id="oidc-test-result"></div>
 </div>
 </div>
 </div>
@@ -34,6 +121,73 @@ function setvcode(){
             $("#vocde_switch").prop('checked', !status);
         }
     });
+}
+function saveOidc(){
+    var data = $('#oidc-form').serialize();
+    data += '&oidc_enabled=' + ($('#oidc_enabled').is(':checked') ? '1' : '0');
+    data += '&oidc_auto_create=' + ($('#oidc_auto_create').is(':checked') ? '1' : '0');
+    data += '&oidc_disable_password=' + ($('#oidc_disable_password').is(':checked') ? '1' : '0');
+
+    if ($('#oidc_disable_password').is(':checked')) {
+        layer.confirm('开启后账号密码登录将被禁用。请确认至少一个管理员已绑定 OIDC，并记住恢复命令 php think reset oidc_only。确定继续？', {
+            btn: ['确定','取消']
+        }, function(){
+            doSaveOidc(data);
+        });
+    } else {
+        doSaveOidc(data);
+    }
+    return false;
+}
+function doSaveOidc(data){
+    var ii = layer.load(2);
+    $.post('/system/set', data, function(res){
+        layer.close(ii);
+        if(res.code == 0){
+            layer.msg('保存成功', {icon: 1}, function(){
+                location.reload();
+            });
+        }else{
+            layer.alert(res.msg, {icon: 2});
+        }
+    });
+}
+function testOidc(){
+    var issuer = $("input[name='oidc_issuer']").val();
+    if(issuer == ''){
+        layer.msg('请先填写 Issuer', {icon: 2});
+        return;
+    }
+    var ii = layer.load(2);
+    $.post('/system/oidcdiscover', {issuer: issuer}, function(res){
+        layer.close(ii);
+        if(res.code == 0){
+            var d = res.data || {};
+            var html = '<div style="text-align:left;line-height:1.8;word-break:break-all;">'
+                + '<b>Issuer：</b>' + escapeHtml(d.issuer) + '<br>'
+                + '<b>Authorization：</b>' + escapeHtml(d.authorization_endpoint) + '<br>'
+                + '<b>Token：</b>' + escapeHtml(d.token_endpoint) + '<br>'
+                + '<b>JWKS：</b>' + escapeHtml(d.jwks_uri) + '<br>'
+                + '<b>签名算法：</b>' + escapeHtml((d.id_token_signing_alg_values_supported || []).join(', ')) + '</div>';
+            layer.alert(html, {title: '连接成功', icon: 1});
+        }else{
+            layer.alert(escapeHtml(res.msg), {icon: 2});
+        }
+    });
+}
+function escapeHtml(s){
+    return $('<div>').text(s == null ? '' : s).html();
+}
+function copyOidcCallback(){
+    var input = document.getElementById('oidc_callback');
+    input.select();
+    input.setSelectionRange(0, 99999);
+    try {
+        document.execCommand('copy');
+        layer.msg('已复制', {icon: 1});
+    } catch(e) {
+        layer.msg('复制失败，请手动复制', {icon: 2});
+    }
 }
 </script>
 {/block}

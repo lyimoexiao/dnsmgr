@@ -3,6 +3,7 @@
 namespace app\controller;
 
 use app\BaseController;
+use app\service\OidcService;
 use think\facade\Db;
 use think\facade\View;
 use think\facade\Request;
@@ -116,6 +117,9 @@ class User extends BaseController
             if ($level == 1 && ($id == 1000 || $id == $this->request->user['id'])) {
                 $level = 2;
             }
+            if ($level != 2 && OidcService::isLastBoundAdmin($id)) {
+                return json(['code' => -1, 'msg' => '仅 OIDC 登录已启用，不能降级最后一个已绑定 OIDC 的管理员']);
+            }
             Db::name('user')->where('id', $id)->update([
                 'username' => $username,
                 'is_api' => $is_api,
@@ -146,6 +150,9 @@ class User extends BaseController
             if ($id == $this->request->user['id']) {
                 return json(['code' => -1, 'msg' => '当前登录用户无法修改状态']);
             }
+            if ($status == 0 && OidcService::isLastBoundAdmin($id)) {
+                return json(['code' => -1, 'msg' => '仅 OIDC 登录已启用，不能停用最后一个已绑定 OIDC 的管理员']);
+            }
             Db::name('user')->where('id', $id)->update(['status' => $status]);
             return json(['code' => 0]);
         } elseif ($act == 'del') {
@@ -155,6 +162,12 @@ class User extends BaseController
             }
             if ($id == $this->request->user['id']) {
                 return json(['code' => -1, 'msg' => '当前登录用户无法删除']);
+            }
+            if (OidcService::isLastBoundAdmin($id)) {
+                return json(['code' => -1, 'msg' => '仅 OIDC 登录已启用，不能删除最后一个已绑定 OIDC 的管理员']);
+            }
+            if (checkTableExists('user_oidc')) {
+                Db::name('user_oidc')->where('uid', $id)->delete();
             }
             Db::name('user')->where('id', $id)->delete();
             return json(['code' => 0]);

@@ -48,6 +48,45 @@
 <p>支持TOTP的认证软件：<a href="https://sj.qq.com/appdetail/com.tencent.authenticator" target="_blank" rel="noreferrer">腾讯身份验证器</a>、<a href="https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2" target="_blank" rel="noreferrer">谷歌身份验证器</a>、<a href="https://www.microsoft.com/zh-cn/security/mobile-authenticator-app" target="_blank" rel="noreferrer">微软身份验证器</a>、<a href="https://github.com/freeotp" target="_blank" rel="noreferrer">FreeOTP</a></p>
 </div>
 </div>
+{if $oidc_available || $oidc_bindings}
+<div class="panel panel-info">
+<div class="panel-heading"><h3 class="panel-title">OIDC 登录</h3></div>
+<div class="panel-body">
+    {if $oidc_bindings}
+    <div class="table-responsive">
+      <table class="table table-bordered">
+        <thead><tr><th>Issuer</th><th>账号</th><th>最后登录</th><th>操作</th></tr></thead>
+        <tbody>
+        {foreach $oidc_bindings as $b}
+          <tr>
+            <td style="word-break:break-all;">{$b.issuer|htmlspecialchars}</td>
+            <td>{$b.nickname|htmlspecialchars}{if $b.email}<br/><small>{$b.email|htmlspecialchars}</small>{/if}</td>
+            <td>{$b.lasttime}</td>
+            <td><button type="button" class="btn btn-danger btn-sm" onclick="unbindOidc({$b.id})">解绑</button></td>
+          </tr>
+        {/foreach}
+        </tbody>
+      </table>
+    </div>
+    {/if}
+    {if $oidc_available}
+      {if !$oidc_bound_current}
+      <form method="post" action="/oidc/bind" onsubmit="return startOidcBind()">
+        <input type="hidden" name="_token" value="{$oidc_csrf}"/>
+        <button type="submit" class="btn btn-primary"><i class="fa fa-openid"></i> 绑定当前 OIDC 账户</button>
+      </form>
+      <p class="help-block">点击后将跳转到 OIDC 提供商完成授权。绑定后即可使用 OIDC 登录。</p>
+      {else}
+      <p class="text-success"><i class="fa fa-check"></i> 当前 OIDC 提供商已绑定</p>
+      {/if}
+    {/if}
+    {if !$oidc_available}
+    <p class="help-block">OIDC 登录当前未启用或配置不完整。</p>
+    {/if}
+    <p class="help-block">解绑后如需使用密码登录，请确保记得当前密码；自动创建的用户可让管理员执行 <code>php think reset pwd 用户名 新密码</code> 重置密码。</p>
+</div>
+</div>
+{/if}
 <div class="modal" id="modal-totp" data-backdrop="static" data-keyboard="false" aria-hidden="true">
 	<div class="modal-dialog" role="document">
 		<div class="modal-content">
@@ -161,6 +200,27 @@ function close_totp(){
 			if(res.code == 0){
 				layer.alert('TOTP已关闭', {icon: 1}, function(){
 					window.location.reload();
+				});
+			}else{
+				layer.alert(res.msg, {icon: 2});
+			}
+		});
+	});
+}
+function startOidcBind(){
+	layer.load(2, {shade:[0.1,'#fff']});
+	return true;
+}
+function unbindOidc(id){
+	layer.confirm('确定要解绑该 OIDC 账户吗？', {
+		btn: ['确定','取消']
+	}, function(){
+		var ii = layer.load(2, {shade:[0.1,'#fff']});
+		$.post('/oidc/unbind', {id:id, _token:'{$oidc_csrf}'}, function(res){
+			layer.close(ii);
+			if(res.code == 0){
+				layer.msg('解绑成功', {icon: 1}, function(){
+					location.reload();
 				});
 			}else{
 				layer.alert(res.msg, {icon: 2});

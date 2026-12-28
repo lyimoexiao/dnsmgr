@@ -33,5 +33,5 @@ return [
 
     'version' => '1053',
 
-    'dbversion' => '1049'
+    'dbversion' => '1050'
 ];

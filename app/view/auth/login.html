@@ -33,6 +33,10 @@ a{color:#444}
 #totp-form{margin-top:20px}
 #totp-form .input-group{margin-bottom:15px}
 #totp-form .form-control{font-size:14px}
+.login-divider{position:relative;text-align:center;color:#bbb;margin:18px 0;font-size:12px}
+.login-divider:before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid #eee}
+.login-divider span{position:relative;background:#fff;padding:0 10px}
+.login-help{margin-top:12px;text-align:center}
 </style>
 </head>
 <body>
@@ -46,37 +50,51 @@ a{color:#444}
                 <div class="login-form">
                     <img id="profile-img" class="profile-img-card" src="/static/images/user.png"/>
                     <p id="profile-name" class="profile-name-card"></p> 
-                    <form action="" id="login-form" onsubmit="return doLogin()">
-                        <div class="input-group">
-                            <div class="input-group-addon"><span class="glyphicon glyphicon-user" aria-hidden="true"></span></div>
-                            <input type="text" class="form-control" placeholder="用户名" name="username" required="required"/>
-                        </div>
+                    <div id="login-box" style="{if $totp_pending}display:none;{/if}">
+                        {if $oidc_only}
+                            {if $oidc_available}
+                            <div class="alert alert-info" role="alert">本系统已启用仅 OIDC 登录。</div>
+                            <a href="/oidc/login" class="btn btn-success btn-lg btn-block" style="background:#708eea;"><i class="fa fa-openid"></i> {$oidc_name|htmlspecialchars}</a>
+                            {else}
+                            <div class="alert alert-danger" role="alert">仅 OIDC 登录已开启，但当前 OIDC 配置不可用。请联系管理员，或在服务器执行 <code>php think reset oidc_only</code> 恢复密码登录。</div>
+                            {/if}
+                        {else}
+                        <form action="" id="login-form" onsubmit="return doLogin()">
+                            <div class="input-group">
+                                <div class="input-group-addon"><span class="glyphicon glyphicon-user" aria-hidden="true"></span></div>
+                                <input type="text" class="form-control" placeholder="用户名" name="username" autocomplete="username" required="required"/>
+                            </div>
+                            <div class="input-group">
+                                <div class="input-group-addon"><span class="glyphicon glyphicon-lock" aria-hidden="true"></span></div>
+                                <input type="password" class="form-control" placeholder="密码" name="password" autocomplete="current-password" required="required"/>
+                            </div>
+                            {if config_get('vcode', '1')=='1'}<div class="input-group">
+                                <div class="input-group-addon"><span class="glyphicon glyphicon-lock" aria-hidden="true"></span></div>
+                                <input type="text" class="form-control input-lg" placeholder="验证码" name="code" autocomplete="off" required="required"/>
+                                <span class="input-group-addon" style="padding: 0">
+                                  <img id="verifycode" src="/verifycode" height="45" onclick="this.src='/verifycode?r='+Math.random();" title="点击更换验证码">
+                                </span>
+                            </div>{/if}
+                            <div class="form-group">
+                                <button type="submit" class="btn btn-success btn-lg btn-block" id="submit" style="background:#708eea;">登 录</button>
+                            </div>
+                        </form>
+                        {if $oidc_available}
+                        <div class="login-divider"><span>或</span></div>
+                        <a href="/oidc/login" class="btn btn-default btn-lg btn-block"><i class="fa fa-openid"></i> {$oidc_name|htmlspecialchars}</a>
+                        {/if}
+                        {/if}
+                        <div class="login-help"><a href="javascript:findpwd()">登录帮助 / 忘记密码</a></div>
+                    </div>
+                    <form action="" id="totp-form" onsubmit="return doTotp()" style="{if $totp_pending}display:block;{else}display:none;{/if}">
+                        <div class="alert alert-info" role="alert">{if $totp_source == 'oidc'}OIDC 验证成功，请输入动态口令{else}TOTP二次验证{/if}</div>
                         <div class="input-group">
                             <div class="input-group-addon"><span class="glyphicon glyphicon-lock" aria-hidden="true"></span></div>
-                            <input type="password" class="form-control" placeholder="密码" name="password" required="required"/>
+                            <input type="number" class="form-control input-lg" placeholder="输入动态口令" name="totp_code" id="totp_code" autocomplete="one-time-code" required="required"/>
                         </div>
-                        {if config_get('vcode', '1')=='1'}<div class="input-group">
-                            <div class="input-group-addon"><span class="glyphicon glyphicon-lock" aria-hidden="true"></span></div>
-                            <input type="text" class="form-control input-lg" placeholder="验证码" name="code" autocomplete="off" required="required"/>
-                            <span class="input-group-addon" style="padding: 0">
-                              <img id="verifycode" src="/verifycode" height="45" onclick="this.src='/verifycode?r='+Math.random();" title="点击更换验证码">
-                            </span>
-                        </div>{/if}
                         <div class="form-group">
-                            <button type="submit" class="btn btn-success btn-lg btn-block" id="submit" style="background:#708eea;">登 录</button>
+                            <button type="submit" class="btn btn-success btn-lg btn-block" id="totp-submit" style="background:#708eea;">登 录</button>
                         </div>
-                        <div class="pull-right"><a href="javascript:findpwd()">忘记密码</a></div>
-                    </form>
-                    <form action="" id="totp-form" onsubmit="return doTotp()" style="display:none;">
-                        <div class="alert alert-info" role="alert">TOTP二次验证</div>
-                        <div class="input-group">
-                            <div class="input-group-addon"><span class="glyphicon glyphicon-lock" aria-hidden="true"></span></div>
-                            <input type="number" class="form-control input-lg" placeholder="输入动态口令" name="totp_code" id="totp_code" autocomplete="off" required="required"/>
-                        </div>
-                        <div class="form-group">
-                            <button type="submit" class="btn btn-success btn-lg btn-block" id="submit" style="background:#708eea;">登 录</button>
-                        </div>
-                        <div class="pull-right"><a href="javascript:findpwd()">忘记密码</a></div>
                     </form>
                 </div>
             </div>
@@ -90,13 +108,17 @@ a{color:#444}
 				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
 					<span aria-hidden="true">&times;</span>
 				</button>
-				<h4 class="modal-title">忘记密码</h4>
+				<h4 class="modal-title">登录帮助 / 忘记密码</h4>
 			</div>
 			<div class="modal-body">
 				<strong>重置密码</strong>
                 <p>进入网站根目录，执行命令：<br/><code>php think reset pwd 用户名 密码</code></p>
                 <strong>关闭TOTP</strong>
                 <p>进入网站根目录，执行命令：<br/><code>php think reset totp 用户名</code></p>
+                <strong>恢复密码登录（开启了仅 OIDC 登录时）</strong>
+                <p>进入网站根目录，执行命令：<br/><code>php think reset oidc_only</code></p>
+                <strong>清除用户的 OIDC 绑定</strong>
+                <p>进入网站根目录，执行命令：<br/><code>php think reset oidc 用户名</code></p>
 			</div>
 		</div>
 	</div>
@@ -135,8 +157,8 @@ function doLogin(){
                 if(data.vcode==1){
                     $("#verifycode").attr('src', '/verifycode?r='+Math.random())
                 }else if(data.vcode==2){
+                    $("#login-box").hide();
                     $("#totp-form").show();
-                    $("#login-form").hide();
                     $("#totp_code").focus();
                     return false;
                 }
@@ -168,6 +190,9 @@ function findpwd(){
     $('#modal-findpwd').modal('show');
 }
 $(document).ready(function(){
+	if($("#totp-form").is(':visible')){
+		$("#totp_code").focus();
+	}
 	$("#totp_code").keyup(function(){
 		var code = $(this).val();
 		if(code.length == 6){

@@ -21,7 +21,14 @@
 - CF优选IP功能，支持获取最新的Cloudflare优选IP，并自动更新到解析记录；
 - SSL证书申请与自动部署功能，支持从Let's Encrypt等渠道申请SSL证书，并自动部署到各种面板、云服务商、服务器等；
 - 支持邮件、微信公众号、Telegram、钉钉、飞书、企业微信等多种通知渠道；
+- 支持 OIDC 单点登录，可对接 Keycloak、Authentik、Google、Microsoft Entra ID 等标准 OIDC 提供商；
 - 提供MCP接口，可通过 AI Agent管理域名解析、容灾切换、SSL证书等功能。
+
+## OIDC 单点登录
+
+在「系统设置 → 登录设置」中配置 OIDC。回调地址为 `https://你的域名/oidc/callback`。首次配置时请先用账号密码登录，并在「修改密码」页面绑定管理员 OIDC 账户，再按需开启「仅 OIDC 登录」。
+
+详细配置、IdP 示例和故障排查见 [docs/oidc.md](docs/oidc.md)。
 
 ## 部署方式
 
@@ -207,4 +214,3 @@ SSL证书自动部署功能
 
 - [彩虹云主机 - 免备案CDN/虚拟主机](https://www.cccyun.net/)
 - [小白云高防云服务器](https://www.xiaobaiyun.cn/aff/GMLPMFOV)
-

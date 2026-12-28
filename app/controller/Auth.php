@@ -3,8 +3,11 @@
 namespace app\controller;
 
 use app\BaseController;
+use app\service\LoginService;
+use app\service\OidcService;
 use Exception;
 use think\facade\Db;
+use think\facade\View;
 
 class Auth extends BaseController
 {
@@ -19,6 +22,10 @@ class Auth extends BaseController
         }
 
         if ($this->request->isAjax()) {
+            if (OidcService::isPasswordLoginDisabled()) {
+                return json(['code' => -1, 'msg' => '已启用仅 OIDC 登录，请使用 OIDC 登录']);
+            }
+
             $username = input('post.username', null, 'trim');
             $password = input('post.password', null, 'trim');
             $code = input('post.code', null, 'trim');
@@ -40,13 +47,14 @@ class Auth extends BaseController
                 if ($user['status'] == 0) return json(['code' => -1, 'msg' => '此用户已被封禁', 'vcode' => 1]);
                 if (isset($user['totp_open']) && $user['totp_open'] == 1 && !empty($user['totp_secret'])) {
                     session('pre_login_user', $user['id']);
+                    session('pre_login_source', 'password');
                     session('totp_fail_count', null);
                     if (file_exists($login_limit_file)) {
                         unlink($login_limit_file);
                     }
                     return json(['code' => -1, 'msg' => '需要验证动态口令', 'vcode' => 2]);
                 }
-                $this->loginUser($user);
+                (new LoginService())->loginUser($user, '登录后台', 'IP:' . $this->clientip);
                 if (file_exists($login_limit_file)) {
                     unlink($login_limit_file);
                 }
@@ -73,6 +81,11 @@ class Auth extends BaseController
             }
         }
 
+        View::assign('oidc_available', OidcService::isAvailable());
+        View::assign('oidc_name', config_get('oidc_name', 'OIDC 登录'));
+        View::assign('oidc_only', OidcService::isPasswordLoginDisabled());
+        View::assign('totp_pending', session('pre_login_user') ? 1 : 0);
+        View::assign('totp_source', session('pre_login_source'));
         return view();
     }
 
@@ -84,6 +97,7 @@ class Auth extends BaseController
         if (empty($code)) return json(['code' => -1, 'msg' => '请输入动态口令']);
         $user = Db::name('user')->where('id', $uid)->find();
         if (!$user) return json(['code' => -1, 'msg' => '用户不存在']);
+        if ($user['status'] != 1) return json(['code' => -1, 'msg' => '此用户已被封禁']);
         if ($user['totp_open'] == 0 || empty($user['totp_secret'])) return json(['code' => -1, 'msg' => '未开启TOTP二次验证']);
         try {
             $totp = \app\lib\TOTP::create($user['totp_secret']);
@@ -91,6 +105,7 @@ class Auth extends BaseController
                 $fail_count = intval(session('totp_fail_count')) + 1;
                 if ($fail_count >= 5) {
                     session('pre_login_user', null);
+                    session('pre_login_source', null);
                     session('totp_fail_count', null);
                     Db::name('log')->insert(['uid' => $user['id'], 'action' => '登录失败', 'data' => 'IP:' . $this->clientip . ' 动态口令多次错误', 'addtime' => date("Y-m-d H:i:s")]);
                     return json(['code' => -1, 'msg' => '动态口令错误次数过多，请重新登录']);
@@ -101,8 +116,13 @@ class Auth extends BaseController
         } catch (Exception $e) {
             return json(['code' => -1, 'msg' => $e->getMessage()]);
         }
-        $this->loginUser($user);
+        $source = session('pre_login_source');
+        $action = $source === 'oidc' ? 'OIDC登录后台' : '登录后台';
+        $data = 'IP:' . $this->clientip . ($source === 'oidc' ? ' (TOTP)' : '');
+        (new LoginService())->loginUser($user, $action, $data);
+
         session('pre_login_user', null);
+        session('pre_login_source', null);
         session('totp_fail_count', null);
         return json(['code' => 0]);
     }
@@ -110,6 +130,10 @@ class Auth extends BaseController
     public function logout()
     {
         cookie('user_token', null);
+        session('pre_login_user', null);
+        session('pre_login_source', null);
+        session('oidc_states', null);
+        session('oidc_csrf', null);
         return redirect('/login');
     }
 
@@ -144,23 +168,18 @@ class Auth extends BaseController
         return redirect('/record/' . $row['id']);
     }
 
-    private function loginUser($user)
-    {
-        Db::name('log')->insert(['uid' => $user['id'], 'action' => '登录后台', 'data' => 'IP:' . $this->clientip, 'addtime' => date("Y-m-d H:i:s")]);
-        DB::name('user')->where('id', $user['id'])->update(['lasttime' => date("Y-m-d H:i:s")]);
-        $session = md5($user['id'] . $user['password']);
-        $expiretime = time() + 2562000;
-        $token = authcode("user\t{$user['id']}\t{$session}\t{$expiretime}", 'ENCODE', config_get('sys_key'));
-        cookie('user_token', $token, ['expire' => $expiretime, 'httponly' => true]);
-    }
-
     private function loginDomain($row)
     {
         Db::name('log')->insert(['uid' => 0, 'action' => '域名快捷登录', 'data' => 'IP:' . $this->clientip, 'addtime' => date("Y-m-d H:i:s"), 'domain' => $row['name']]);
         $session = md5($row['id'] . $row['name']);
         $expiretime = time() + 2562000;
         $token = authcode("domain\t{$row['id']}\t{$session}\t{$expiretime}", 'ENCODE', config_get('sys_key'));
-        cookie('user_token', $token, ['expire' => $expiretime, 'httponly' => true]);
+        cookie('user_token', $token, [
+            'expire' => $expiretime,
+            'httponly' => true,
+            'samesite' => 'Lax',
+            'secure' => request()->isSsl(),
+        ]);
     }
 
     public function verifycode()

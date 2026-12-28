@@ -4,6 +4,7 @@ namespace app\controller;
 
 use app\BaseController;
 use app\lib\DbHelper;
+use app\service\OidcService;
 use Exception;
 use think\facade\Db;
 use think\facade\View;
@@ -156,7 +157,36 @@ class Index extends BaseController
             Db::name('user')->where('id', $this->request->user['id'])->update(['password' => password_hash($newpwd, PASSWORD_DEFAULT)]);
             return json(['code' => 0, 'msg' => 'succ']);
         }
-        View::assign('user', $this->request->user);
+        $bindings = [];
+        if (OidcService::tableReady()) {
+            try {
+                $bindings = (new OidcService())->listBindings((int)$this->request->user['id']);
+            } catch (\Throwable $e) {
+                $bindings = [];
+            }
+        }
+        $currentIssuerHash = OidcService::issuerHash();
+        $boundCurrent = false;
+        foreach ($bindings as $binding) {
+            if ($currentIssuerHash !== '' && ($binding['issuer_hash'] ?? '') === $currentIssuerHash) {
+                $boundCurrent = true;
+                break;
+            }
+        }
+
+        $csrf = session('oidc_csrf');
+        if (!is_string($csrf) || $csrf === '') {
+            $csrf = bin2hex(random_bytes(16));
+            session('oidc_csrf', $csrf);
+        }
+
+        View::assign([
+            'user' => $this->request->user,
+            'oidc_available' => OidcService::isAvailable(),
+            'oidc_bindings' => $bindings,
+            'oidc_bound_current' => $boundCurrent,
+            'oidc_csrf' => $csrf,
+        ]);
         return view();
     }
 

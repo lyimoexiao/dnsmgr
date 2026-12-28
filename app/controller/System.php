@@ -3,6 +3,8 @@
 namespace app\controller;
 
 use app\BaseController;
+use app\lib\oidc\OidcClient;
+use app\service\OidcService;
 use Exception;
 use think\facade\Db;
 use think\facade\View;
@@ -32,6 +34,65 @@ class System extends BaseController
                 $params['qqbot_openid'] = '';
             }
         }
+
+        $oidcStringKeys = ['oidc_issuer', 'oidc_client_id', 'oidc_client_secret', 'oidc_scopes', 'oidc_name', 'oidc_redirect_uri', 'oidc_token_auth_method'];
+        foreach ($oidcStringKeys as $key) {
+            if (!array_key_exists($key, $params)) {
+                continue;
+            }
+            if (!is_string($params[$key])) {
+                unset($params[$key]);
+                continue;
+            }
+            $params[$key] = trim($params[$key]);
+        }
+        if (array_key_exists('oidc_client_secret', $params) && $params['oidc_client_secret'] === '') {
+            unset($params['oidc_client_secret']);
+        }
+        if (isset($params['oidc_issuer'])) {
+            $params['oidc_issuer'] = OidcClient::normalizeIssuer($params['oidc_issuer']);
+        }
+        if (isset($params['oidc_name']) && $params['oidc_name'] === '') {
+            $params['oidc_name'] = 'OIDC 登录';
+        }
+        if (isset($params['oidc_token_auth_method'])
+            && !in_array($params['oidc_token_auth_method'], ['client_secret_post', 'client_secret_basic', 'none'], true)) {
+            $params['oidc_token_auth_method'] = 'client_secret_post';
+        }
+        foreach (['oidc_enabled', 'oidc_auto_create', 'oidc_disable_password'] as $key) {
+            if (array_key_exists($key, $params)) {
+                $params[$key] = $params[$key] === '1' ? '1' : '0';
+            }
+        }
+
+        $oidcFormSubmitted = array_key_exists('oidc_enabled', $params)
+            || array_key_exists('oidc_issuer', $params)
+            || array_key_exists('oidc_disable_password', $params);
+        $oidcEnabled = $params['oidc_enabled'] ?? config_get('oidc_enabled', '0');
+        $oidcDisablePassword = $params['oidc_disable_password'] ?? config_get('oidc_disable_password', '0');
+        if ($oidcDisablePassword === '1') {
+            if ($oidcEnabled !== '1') {
+                return json(['code' => -1, 'msg' => '请先启用 OIDC 登录，再开启仅 OIDC 登录']);
+            }
+            if ($oidcFormSubmitted) {
+                $redirectUri = $params['oidc_redirect_uri'] ?? (string)config_get('oidc_redirect_uri', '');
+                if ($redirectUri === '') {
+                    $redirectUri = OidcService::defaultCallbackUrl();
+                }
+                $newConfig = [
+                    'issuer' => $params['oidc_issuer'] ?? (string)config_get('oidc_issuer', ''),
+                    'client_id' => $params['oidc_client_id'] ?? (string)config_get('oidc_client_id', ''),
+                    'client_secret' => $params['oidc_client_secret'] ?? (string)config_get('oidc_client_secret', ''),
+                    'scopes' => $params['oidc_scopes'] ?? (string)config_get('oidc_scopes', 'openid profile email'),
+                    'redirect_uri' => $redirectUri,
+                    'token_auth_method' => $params['oidc_token_auth_method'] ?? (string)config_get('oidc_token_auth_method', 'client_secret_post'),
+                ];
+                if (!OidcService::canEnableOidcOnly($newConfig)) {
+                    return json(['code' => -1, 'msg' => '开启或保持仅 OIDC 登录前，请确保 OIDC 配置完整且至少一个管理员已绑定 OIDC；如需更换 Issuer，请先关闭仅 OIDC 登录']);
+                }
+            }
+        }
+
         foreach ($params as $key => $value) {
             if (empty($key)) {
                 continue;
@@ -45,7 +106,35 @@ class System extends BaseController
     public function loginset()
     {
         if (!checkPermission(2)) return $this->alert('error', '无权限');
+        View::assign('oidc_callback', OidcService::callbackUrl());
+        View::assign('oidc_available', OidcService::isAvailable());
+        View::assign('oidc_table_ready', OidcService::tableReady());
+        View::assign('oidc_bound_admin', OidcService::hasBoundAdmin());
+        View::assign('oidc_secret_placeholder', config_get('oidc_client_secret') ? '已设置，留空保持不变' : '请输入 Client Secret');
         return View::fetch();
+    }
+
+    public function oidcdiscover()
+    {
+        if (!checkPermission(2)) return json(['code' => -1, 'msg' => '无权限']);
+        $issuer = input('post.issuer', '', 'trim');
+        if (!is_string($issuer) || $issuer === '') {
+            return json(['code' => -1, 'msg' => '请填写 Issuer']);
+        }
+        try {
+            $data = OidcClient::discoverIssuer($issuer, true);
+            return json(['code' => 0, 'data' => [
+                'issuer' => $data['issuer'] ?? '',
+                'authorization_endpoint' => $data['authorization_endpoint'] ?? '',
+                'token_endpoint' => $data['token_endpoint'] ?? '',
+                'userinfo_endpoint' => $data['userinfo_endpoint'] ?? '',
+                'jwks_uri' => $data['jwks_uri'] ?? '',
+                'scopes_supported' => is_array($data['scopes_supported'] ?? null) ? $data['scopes_supported'] : [],
+                'id_token_signing_alg_values_supported' => is_array($data['id_token_signing_alg_values_supported'] ?? null) ? $data['id_token_signing_alg_values_supported'] : [],
+            ]]);
+        } catch (Exception $e) {
+            return json(['code' => -1, 'msg' => $e->getMessage()]);
+        }
     }
 
     public function noticeset()

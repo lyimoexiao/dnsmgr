@@ -213,3 +213,19 @@ CREATE TABLE IF NOT EXISTS `dnsmgr_domain_category` (
 ALTER TABLE `dnsmgr_domain`
 ADD COLUMN `cid` int(11) unsigned NOT NULL DEFAULT '0',
 ADD KEY `cid` (`cid`);
+
+CREATE TABLE IF NOT EXISTS `dnsmgr_user_oidc` (
+  `id` int(11) unsigned NOT NULL auto_increment,
+  `uid` int(11) unsigned NOT NULL,
+  `issuer` varchar(255) NOT NULL,
+  `issuer_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `subject` varchar(255) NOT NULL,
+  `subject_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `email` varchar(255) DEFAULT NULL,
+  `nickname` varchar(100) DEFAULT NULL,
+  `addtime` datetime DEFAULT NULL,
+  `lasttime` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_issuer_subject` (`issuer_hash`,`subject_hash`),
+  UNIQUE KEY `uk_uid_issuer` (`uid`,`issuer_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
