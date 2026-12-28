@@ -53,6 +53,7 @@ git merge upstream/main
 | --- | --- | --- |
 | OIDC 单点登录 | 无 | 标准 OIDC：Authorization Code + PKCE、`state`/`nonce`、discovery、JWKS 验签，支持 RS/ES 算法 |
 | OIDC 账号 | 无 | 首次登录自动创建 `level=1` 普通用户（可关闭）；个人设置绑定/解绑；不按 email 自动关联本地账号 |
+| SSH 证书部署 | 仅 PEM 私钥 | 支持 PEM 与 OpenSSH 私钥（RSA/ECDSA/Ed25519，含私钥密码） |
 | 二次验证 | 支持 TOTP | OIDC 登录同样强制走现有 TOTP 流程 |
 | 仅 OIDC 登录 | 无 | 可禁用账号密码登录；至少一个管理员绑定后才能开启；提供恢复命令 |
 | 管理员防锁死 | 无 | 禁止解绑/删除/停用/降级最后一个已绑定 OIDC 的管理员 |
@@ -136,6 +137,15 @@ php think reset totp 用户名
 5. 后台「在线更新」和仪表盘版本信息会读取本仓库最新 Release；下载更新包后直接覆盖站点根目录，不需要在服务器上重新执行 Composer。
 
 > `Release` 包内置 `vendor`，并排除 `.git`、`.github`、`tests`、`runtime`、`database` 和 `.env`。更新前请备份数据库和 `.env`。
+
+## SSH 证书部署私钥
+
+SSH 证书部署支持两种私钥格式：
+
+- PEM：`-----BEGIN RSA PRIVATE KEY-----` / `-----BEGIN PRIVATE KEY-----`
+- OpenSSH：`-----BEGIN OPENSSH PRIVATE KEY-----`
+
+支持 RSA、ECDSA、Ed25519，以及设置了私钥密码的 OpenSSH 私钥。私钥会在服务端转换为未加密 PEM 供 `ext-ssh2` 使用，临时密钥文件使用随机名、`0600` 权限，并在认证结束后删除。
 
 ## 功能特性（上游）
 
