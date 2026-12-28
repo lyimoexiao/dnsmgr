@@ -92,6 +92,8 @@ location / {
 docker run --name dnsmgr -dit -p 8081:80 -v /var/dnsmgr:/app/www netcccyun/dnsmgr
 ```
 
+本 fork 的镜像发布在 `ghcr.io/lyimoexiao/dnsmgr:latest`（amd64/arm64），由 GitHub Actions 构建。构建、CI 与安全扫描说明见 [docs/ci.md](docs/ci.md)。
+
 访问并安装好后如果容灾切换未自动启动，重启容器即可：
 
 ```

@@ -1,0 +1,113 @@
+# CI、安全扫描与 GHCR 镜像
+
+本 fork 保持 **public**。仓库内的 GitHub Actions 负责 PHP CI、安全扫描和多架构镜像发布。
+
+## 工作流一览
+
+| 工作流 | 文件 | 触发方式 | 作用 |
+| --- | --- | --- | --- |
+| `CI` | `.github/workflows/ci.yml` | push `main`、PR、手动 | PHP 8.2/8.3 语法检查、Composer 校验/安装、ThinkPHP 启动、SQLite 全新安装 |
+| `Security` | `.github/workflows/security.yml` | push `main`、PR、每周一、手动 | Composer audit、Dependency review、Trivy 扫描 |
+| `Docker Build` | `.github/workflows/docker-build.yml` | 手动、推送 `v*` 标签 | 构建 amd64/arm64 镜像并推送到 GHCR |
+
+Dependabot 配置在 `.github/dependabot.yml`，会检查 Composer、GitHub Actions 和 Docker 基础镜像。
+
+## GHCR 镜像
+
+镜像地址：
+
+```text
+ghcr.io/lyimoexiao/dnsmgr
+```
+
+标签：
+
+- `latest`：最近一次手动构建或 `v*` 标签构建
+- `sha-<完整提交 SHA>`：对应提交
+- `v*`：推送版本标签时额外生成
+
+拉取：
+
+```bash
+docker pull ghcr.io/lyimoexiao/dnsmgr:latest
+```
+
+运行方式与 README 中的官方镜像一致：
+
+```bash
+docker run --name dnsmgr -dit -p 8081:80 \
+  -v /var/dnsmgr:/app/www \
+  ghcr.io/lyimoexiao/dnsmgr:latest
+```
+
+### 触发构建
+
+在 GitHub Actions 页面手动运行，或使用 `gh`：
+
+```bash
+gh workflow run docker-build.yml --repo lyimoexiao/dnsmgr --ref main
+gh run list --repo lyimoexiao/dnsmgr --workflow docker-build.yml
+gh run watch --repo lyimoexiao/dnsmgr
+```
+
+也可以推送版本标签自动构建：
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+### 认证与权限
+
+- 构建使用仓库自带的 `GITHUB_TOKEN`，workflow 已声明 `packages: write`，无需额外 Secrets。
+- 源码按当前提交 SHA 从 GitHub 归档下载，镜像内容与触发构建的分支/标签一致。
+- GHCR 包首次发布后默认可能是 private。如果希望匿名拉取，需要在 GitHub 的 Package 设置里把包可见性改为 public；仓库本身保持 public，不会自动改可见性。
+- 如果推送时报 `permission denied`，检查 `Settings → Actions → General → Workflow permissions` 是否允许读写权限，以及 Package 是否允许该仓库写入。
+
+## 安全扫描
+
+### Composer audit
+
+检查 `composer.lock` 中的已知漏洞：
+
+```bash
+composer audit --locked --no-dev
+```
+
+### Dependency review
+
+在 Pull Request 中检查新增/变更依赖，默认阻止引入 high 及以上严重级别的漏洞。需要仓库启用 Dependency Graph。
+
+### Trivy
+
+扫描依赖漏洞、泄露密钥和 Dockerfile 配置问题，并把 SARIF 上传到仓库的 Security 标签页。
+
+- 扫描范围：仓库文件系统
+- 严重级别：`CRITICAL,HIGH`
+- 已忽略 `DS-0002`（容器以 root 启动 nginx/supervisord 的基线配置），原因见 `.trivyignore`
+
+### GitHub 原生安全功能
+
+建议在仓库的 Security 设置中保持开启：
+
+- Dependabot alerts
+- Dependabot security updates
+- Secret scanning
+- Secret scanning push protection
+
+GitHub CodeQL 目前不支持 PHP，因此本仓库不使用 CodeQL；PHP 侧的依赖漏洞由 Composer audit、Dependency review 和 Trivy 覆盖。
+
+## 本地验证
+
+```bash
+composer validate --no-check-publish
+composer install --no-interaction --prefer-dist --ignore-platform-req=ext-ssh2
+find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 -P4 php -l
+php think list
+php think route:list
+composer audit --locked --no-dev
+```
+
+## Fork 工作流索引说明
+
+GitHub 对 fork 的 Actions 工作流索引可能延迟。如果合并到 `main` 后 Actions 页面仍显示 “No workflows found”，通常是索引延迟；推送一次 `.github/workflows/` 下的真实变更（而不是空提交）后等待几分钟，或在 Actions 页面点击启用工作流。
