@@ -5,6 +5,7 @@ namespace app\controller;
 use app\BaseController;
 use app\lib\DbHelper;
 use app\service\OidcService;
+use app\service\UpdateService;
 use Exception;
 use think\facade\Db;
 use think\facade\View;
@@ -71,8 +72,39 @@ class Index extends BaseController
             'date' => date("Y-m-d H:i:s"),
         ];
         View::assign('info', $info);
-        View::assign('checkupdate', '//auth.cccyun.cc/app/dnsmgr.php?ver=' . config('app.version'));
         return view();
+    }
+
+    /**
+     * 仪表盘版本信息，检查本仓库 GitHub Releases。
+     */
+    public function version()
+    {
+        try {
+            $info = (new UpdateService())->checkUpdate();
+            $current = htmlspecialchars($info['current_version_text'] ?: $info['current_version'], ENT_QUOTES, 'UTF-8');
+
+            if ($info['new_version']) {
+                $latest = htmlspecialchars($info['version_text'], ENT_QUOTES, 'UTF-8');
+                $html = '发现新版本：V' . $latest;
+                if (($this->request->user['level'] ?? 0) == 2) {
+                    $html .= '，<a href="/system/update">立即更新</a>';
+                } else {
+                    $html .= '，请联系管理员更新';
+                }
+            } else {
+                $html = '当前版本：V' . $current . '，已是最新版本';
+            }
+
+            if (!empty($info['release_url'])) {
+                $releaseUrl = htmlspecialchars($info['release_url'], ENT_QUOTES, 'UTF-8');
+                $html .= ' · <a href="' . $releaseUrl . '" target="_blank" rel="noreferrer">Release</a>';
+            }
+
+            return json(['code' => 0, 'msg' => '<li class="list-group-item">' . $html . '</li>']);
+        } catch (Exception $e) {
+            return json(['code' => -1, 'msg' => '<li class="list-group-item text-red">检查更新失败：' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . '</li>']);
+        }
     }
 
     private function db_update()

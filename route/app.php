@@ -38,6 +38,7 @@ Route::any('/mcp', 'mcp/handle')->middleware(AuthMcp::class);
 
 Route::group(function () {
     Route::any('/', 'index/index');
+    Route::get('/version', 'index/version');
     Route::post('/changeskin', 'index/changeskin');
     Route::get('/cleancache', 'index/cleancache');
     Route::any('/setpwd', 'index/setpwd')->middleware(SessionInit::class);

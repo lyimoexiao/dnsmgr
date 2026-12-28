@@ -159,7 +159,7 @@
         </div>
         <div class="update-actions">
             <a href="javascript:doUpdate()" id="btn-update" class="update-btn update-btn-update" style="display:none;"><i class="fa fa-cloud-download"></i>立即更新</a>
-            <a href="javascript:checkUpdate()" id="btn-check" class="update-btn" style="display:none;"><i class="fa fa-refresh"></i>检测更新</a>
+            <a href="javascript:checkUpdate(true)" id="btn-check" class="update-btn" style="display:none;"><i class="fa fa-refresh"></i>检测更新</a>
         </div>
     </div>
 </div>
@@ -173,6 +173,7 @@ var hasNewVersion = false;
 var latestVersion = '';
 var latestBuild = '';
 var currentVersion = '{$current_version}';
+var currentVersionText = '{$current_version_text}';
 var icons = {
     loading: '<svg viewBox="0 0 72 72" fill="none"><circle cx="36" cy="36" r="36" fill="#E8EEFF"/><path d="M36 18a18 18 0 1 1-12.73 5.27" stroke="#3c8dbc" stroke-width="5" stroke-linecap="round"/><path d="M15 23.3h8.3v8.3" stroke="#3c8dbc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     latest: '<svg viewBox="0 0 72 72" fill="none"><circle cx="36" cy="36" r="36" fill="#8BC34A"/><path d="M22 37.5l10.5 10.5L51 27" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -183,6 +184,7 @@ function setIcon(name, spinning){
     $("#update-icon").toggleClass('is-spinning', !!spinning).html(icons[name] || icons.loading);
 }
 function formatVersion(text, build){
+    text = (text || '').replace(/^[vV]/, '');
     if(text && build){
         return 'V' + text + ' (' + build + ')';
     }
@@ -194,7 +196,7 @@ function formatVersion(text, build){
 function renderState(state){
     var showUpdate = state === 'newer';
     var updating = state === 'updating';
-    $("#node-group").toggle(showUpdate);
+    $("#node-group").hide();
     $("#btn-update").toggle(showUpdate);
     $("#btn-check").toggle(state !== 'loading' && !updating);
     $("#btn-check").toggleClass('update-btn-light', showUpdate);
@@ -229,10 +231,10 @@ function renderState(state){
     setIcon('latest');
     $("#update-title").text('当前已是最新版本');
     $("#update-desc").text('未检测到新版本');
-    var currentLabel = formatVersion(latestVersion, currentVersion) || currentVersion;
+    var currentLabel = formatVersion(currentVersionText || latestVersion, currentVersion) || currentVersion;
     $("#update-badges").html('<span class="update-badge">当前版本：' + currentLabel + '</span>');
 }
-function checkUpdate(){
+function checkUpdate(force){
     hasNewVersion = false;
     latestVersion = '';
     latestBuild = '';
@@ -240,6 +242,7 @@ function checkUpdate(){
     $.ajax({
         type: 'POST',
         url: '/system/checkupdate',
+        data: {force: force ? 1 : 0},
         dataType: 'json',
         timeout: 20000,
         success: function(res){
@@ -334,7 +337,7 @@ function finishProgress(callback){
     setTimeout(callback, 350);
 }
 $(function(){
-    checkUpdate();
+    checkUpdate(false);
 });
 </script>
 {/block}

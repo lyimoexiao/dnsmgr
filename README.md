@@ -62,6 +62,7 @@ git merge upstream/main
 | CI | 无 | PHP 8.2/8.3 语法、Composer 校验/安装、ThinkPHP 启动、SQLite 全新安装 |
 | 安全扫描 | Dependabot（actions/composer） | Dependabot（含 Docker）+ Composer audit + Dependency review + Trivy SARIF + Secret scanning / Push protection |
 | 依赖安全 | 锁定旧版本 | Guzzle 8.9.1、PHPMailer 7.5.0；`composer audit` 无已知漏洞 |
+| 在线更新 | 上游 `auth.cccyun.cc` 更新服务器 | 本仓库 GitHub Releases（`v*` 标签），不再请求上游更新服务器 |
 | 文档 | 上游 README | 新增 `docs/oidc.md`、`docs/ci.md` |
 
 > 仓库还启用了 Secret scanning、Secret scanning push protection、Dependabot alerts 和 Dependabot security updates；当前 Dependabot 开放告警为 0。
@@ -113,6 +114,28 @@ php think reset totp 用户名
 - 不保存 refresh token，不做 RP-initiated logout。
 - 不支持 `form_post` 响应模式。
 - 不支持 JWE 加密的 `id_token`（仅支持签名的 JWS）。
+
+## 在线更新与发版
+
+在线更新检查的是**本仓库 GitHub Releases**，不再请求上游 `auth.cccyun.cc` 更新服务器。
+
+版本格式：`v<upstream_version>-<mod_suffix>`，例如 `v2.22.0-mod1`。
+
+发版步骤：
+
+1. 同步上游后更新 `config/app.php` 中的 `upstream_version`；每次 Mod 发版递增 `mod_suffix`（如 `mod2`）。
+2. 提交并推送到 `main`。
+3. 打标签并推送：
+
+   ```bash
+   git tag v2.22.0-mod2
+   git push origin v2.22.0-mod2
+   ```
+
+4. `Release` workflow 会打包 `dnsmgr-mod-v2.22.0-mod2.zip` 并创建 GitHub Release；`Docker Build` workflow 同时构建并发布 GHCR 镜像。
+5. 后台「在线更新」和仪表盘版本信息会读取本仓库最新 Release；下载更新包后直接覆盖站点根目录，不需要在服务器上重新执行 Composer。
+
+> `Release` 包内置 `vendor`，并排除 `.git`、`.github`、`tests`、`runtime`、`database` 和 `.env`。更新前请备份数据库和 `.env`。
 
 ## 功能特性（上游）
 

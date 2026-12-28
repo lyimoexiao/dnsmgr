@@ -63,6 +63,9 @@ jobs:
       - name: SSH key conversion test
         run: php tests/ssh-key-test.php
 
+      - name: Update version comparison test
+        run: php tests/update-version-test.php
+
       - name: SQLite install smoke test
         if: matrix.php == '8.3'
         run: |

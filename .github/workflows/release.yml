@@ -1,0 +1,67 @@
+# 推送 v* 标签时自动打包并创建 GitHub Release。
+# 更新包为根目录结构的 zip，内置 vendor，供本 Mod 的「在线更新」下载。
+# 发布前请先把 config/app.php 的 upstream_version / mod_suffix 改成与标签一致，
+# 例如 upstream_version=2.22.0、mod_suffix=mod2，对应标签 v2.22.0-mod2。
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Package and release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, ftp, gd, mbstring, openssl, pdo_sqlite, sockets, sqlite3, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install production dependencies
+        run: composer install --no-dev --no-interaction --no-progress --prefer-dist --ignore-platform-req=ext-ssh2
+
+      - name: Build release package
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/release
+          mkdir -p /tmp/release
+          tar \
+            --exclude='./.git' \
+            --exclude='./.github' \
+            --exclude='./tests' \
+            --exclude='./runtime' \
+            --exclude='./database' \
+            --exclude='./.env' \
+            --exclude='./node_modules' \
+            -cf - . | tar -xf - -C /tmp/release
+          cd /tmp/release
+          zip -r "$GITHUB_WORKSPACE/dnsmgr-mod-${GITHUB_REF_NAME}.zip" .
+          ls -lh "$GITHUB_WORKSPACE/dnsmgr-mod-${GITHUB_REF_NAME}.zip"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "$GITHUB_WORKSPACE/dnsmgr-mod-${GITHUB_REF_NAME}.zip" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

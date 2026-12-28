@@ -33,5 +33,14 @@ return [
 
     'version' => '1053',
 
-    'dbversion' => '1050'
+    'dbversion' => '1050',
+
+    // 本 Mod 版本 = 上游语义版本 + mod 后缀，例如 v2.22.0-mod1
+    // 同步上游后更新 upstream_version；每次 Mod 发版递增 mod_suffix
+    'upstream_version' => '2.22.0',
+
+    'mod_suffix' => 'mod1',
+
+    // 在线更新跟随本仓库 Releases，不再请求上游更新服务器
+    'update_repository' => 'lyimoexiao/dnsmgr'
 ];

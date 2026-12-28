@@ -9,6 +9,7 @@
 | `CI` | `.github/workflows/ci.yml` | push `main`、PR、手动 | PHP 8.2/8.3 语法检查、Composer 校验/安装、ThinkPHP 启动、SQLite 全新安装 |
 | `Security` | `.github/workflows/security.yml` | push `main`、PR、每周一、手动 | Composer audit、Dependency review、Trivy 扫描 |
 | `Docker Build` | `.github/workflows/docker-build.yml` | 手动、推送 `v*` 标签 | 构建 amd64/arm64 镜像并推送到 GHCR |
+| `Release` | `.github/workflows/release.yml` | 推送 `v*` 标签 | 打包根目录结构的 zip、内置 vendor，并创建 GitHub Release |
 
 Dependabot 配置在 `.github/dependabot.yml`，会检查 Composer、GitHub Actions 和 Docker 基础镜像。
 
@@ -53,8 +54,8 @@ gh run watch --repo lyimoexiao/dnsmgr
 也可以推送版本标签自动构建：
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v2.22.0-mod1
+git push origin v2.22.0-mod1
 ```
 
 ### 认证与权限
@@ -63,6 +64,38 @@ git push origin v1.0.0
 - 源码按当前提交 SHA 从 GitHub 归档下载，镜像内容与触发构建的分支/标签一致。
 - GHCR 包首次发布后默认可能是 private。如果希望匿名拉取，需要在 GitHub 的 Package 设置里把包可见性改为 public；仓库本身保持 public，不会自动改可见性。
 - 如果推送时报 `permission denied`，检查 `Settings → Actions → General → Workflow permissions` 是否允许读写权限，以及 Package 是否允许该仓库写入。
+
+## Release 与在线更新
+
+本 Mod 的在线更新不再请求上游 `auth.cccyun.cc`，而是读取本仓库的 GitHub Releases：
+
+- 配置项：`config/app.php` 中的 `update_repository`（默认 `lyimoexiao/dnsmgr`）
+- 版本项：`config/app.php` 中的 `upstream_version` + `mod_suffix`，格式为 `<upstream_version>-<mod_suffix>`，例如 `2.22.0-mod1`
+- 检查接口：`GET https://api.github.com/repos/<update_repository>/releases/latest`
+- 下载资产：Release 中名称包含 `dnsmgr-mod` 的 `.zip`
+
+发版流程：
+
+1. 同步上游后更新 `config/app.php` 的 `upstream_version`；每次 Mod 发版递增 `mod_suffix`（如 `mod2`）。
+2. 提交并推送 `main`。
+3. 打标签并推送：
+
+   ```bash
+   git tag v2.22.0-mod2
+   git push origin v2.22.0-mod2
+   ```
+
+4. `Release` workflow 会执行 `composer install --no-dev`，打包并创建 Release，资产名类似 `dnsmgr-mod-v2.22.0-mod2.zip`。
+5. 后台「在线更新」和仪表盘版本信息会读取本仓库最新 Release；更新时下载 zip 并覆盖站点根目录，服务器不需要重新执行 Composer。
+
+注意：
+
+- Release 包是根目录结构，并内置 `vendor`；不要改用 GitHub 自动生成的 Source code zip 作为更新包，因为它会多一层目录。
+- Release 包排除 `.git`、`.github`、`tests`、`runtime`、`database` 和 `.env`。
+- 在线更新会覆盖代码文件，不会删除旧文件；更新前请备份数据库、`.env` 和证书私钥。
+- 在线更新会校验证书，服务器需要配置 CA（`openssl.cafile` / `curl.cainfo` 或系统 CA）。
+- GitHub API 未认证请求有速率限制，服务端会缓存最新 Release 信息 30 分钟；手动「检测更新」会强制刷新。
+- 如果仓库改名，需要同步修改 `config/app.php` 的 `update_repository`。
 
 ## 安全扫描
 

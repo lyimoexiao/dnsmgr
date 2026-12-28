@@ -201,12 +201,13 @@ $(document).ready(function(){
 				}
 			});
             $.ajax({
-				url: '{$checkupdate}',
+				url: '/version',
 				type: 'get',
-				dataType: 'jsonp',
-				jsonpCallback: 'callback'
+				dataType: 'json'
 			}).done(function(data){
 				$("#checkupdate").html(data.msg);
+			}).fail(function(){
+				$("#checkupdate").html('<li class="list-group-item text-red">检查更新失败</li>');
 			})
         }
     })

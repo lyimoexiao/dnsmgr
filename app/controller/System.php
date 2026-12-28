@@ -245,7 +245,8 @@ class System extends BaseController
     {
         if (!checkPermission(2)) return json(['code' => -1, 'msg' => '无权限']);
         try {
-            $data = (new UpdateService())->checkUpdate();
+            $force = input('post.force/d') == 1;
+            $data = (new UpdateService())->checkUpdate($force);
             return json(['code' => 0, 'data' => $data]);
         } catch (Exception $e) {
             return json(['code' => -1, 'msg' => $e->getMessage()]);
@@ -257,6 +258,7 @@ class System extends BaseController
         if (!checkPermission(2)) return $this->alert('error', '无权限');
         $service = new UpdateService();
         View::assign('current_version', $service->currentVersion());
+        View::assign('current_version_text', $service->currentVersionText());
         View::assign('env', $service->checkEnv());
         View::assign('use_mirror', config_get('update_use_mirror', '1'));
         return View::fetch();
