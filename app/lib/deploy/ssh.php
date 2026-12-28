@@ -5,6 +5,8 @@ namespace app\lib\deploy;
 use app\lib\CertHelper;
 use app\lib\DeployInterface;
 use Exception;
+use phpseclib3\Crypt\PublicKeyLoader;
+use phpseclib3\Crypt\RSA\PrivateKey as RSAPrivateKey;
 
 class ssh implements DeployInterface
 {
@@ -152,27 +154,28 @@ class ssh implements DeployInterface
             throw new Exception('SSH连接失败');
         }
         if ($this->config['auth'] == '1') {
-            $publicKey = $this->getPublicKey($this->config['privatekey']);
-            $publicKeyPath = app()->getRuntimePath() . $this->config['host'] . '.pub';
-            $privateKeyPath = app()->getRuntimePath() . $this->config['host'] . '.key';
+            [$privateKeyPem, $publicKey] = $this->loadKeyPair(
+                $this->config['privatekey'],
+                (string)($this->config['passphrase'] ?? '')
+            );
+            $suffix = bin2hex(random_bytes(8));
+            $publicKeyPath = app()->getRuntimePath() . $this->config['host'] . '-' . $suffix . '.pub';
+            $privateKeyPath = app()->getRuntimePath() . $this->config['host'] . '-' . $suffix . '.key';
             $umask = umask(0066);
-            file_put_contents($privateKeyPath, $this->config['privatekey']);
-            file_put_contents($publicKeyPath, $publicKey);
-            umask($umask);
-            
+
             try {
-                if (!empty($this->config['passphrase'])) {
-                    if (!ssh2_auth_pubkey_file($connection, $this->config['username'], $publicKeyPath, $privateKeyPath, $this->config['passphrase'])) {
-                        throw new Exception('私钥认证失败');
-                    }
-                } else {
-                    if (!ssh2_auth_pubkey_file($connection, $this->config['username'], $publicKeyPath, $privateKeyPath)) {
-                        throw new Exception('私钥认证失败');
-                    }
+                if (file_put_contents($privateKeyPath, $privateKeyPem) === false
+                    || file_put_contents($publicKeyPath, $publicKey) === false) {
+                    throw new Exception('写入临时密钥文件失败');
+                }
+                // 私钥已转换为未加密 PEM，认证时不再传 passphrase
+                if (!ssh2_auth_pubkey_file($connection, $this->config['username'], $publicKeyPath, $privateKeyPath)) {
+                    throw new Exception('私钥认证失败');
                 }
             } finally {
-                unlink($publicKeyPath);
-                unlink($privateKeyPath);
+                umask($umask);
+                @unlink($publicKeyPath);
+                @unlink($privateKeyPath);
             }
         } else {
             if (!ssh2_auth_password($connection, $this->config['username'], $this->config['password'])) {
@@ -182,30 +185,25 @@ class ssh implements DeployInterface
         return $connection;
     }
 
-    private function getPublicKey($privateKey)
+    /**
+     * 将 PEM / OpenSSH 私钥统一转换为 libssh2 可用的未加密 PEM，并导出 OpenSSH 公钥。
+     */
+    private function loadKeyPair($privateKey, $passphrase = '')
     {
-        $res = openssl_pkey_get_private($privateKey);
-        if (!$res) {
-            throw new Exception('加载私钥失败');
+        try {
+            $key = PublicKeyLoader::loadPrivateKey($privateKey, $passphrase !== '' ? $passphrase : false);
+            // 加载时保留了密码，导出前清掉，确保临时私钥文件是未加密 PEM，供 libssh2 直接读取
+            if (method_exists($key, 'withPassword')) {
+                $key = $key->withPassword(false);
+            }
+            $privateKeyPem = $key instanceof RSAPrivateKey
+                ? $key->toString('PKCS1')
+                : $key->toString('PKCS8');
+            $publicKey = trim($key->getPublicKey()->toString('OpenSSH')) . "\n";
+        } catch (\Throwable $e) {
+            throw new Exception('加载或转换私钥失败：' . $e->getMessage() . '；请检查私钥格式和私钥密码');
         }
-        $details = openssl_pkey_get_details($res);
-        if (!$details || !isset($details['key'])) {
-            throw new Exception('从私钥导出公钥失败');
-        }
-        $buffer = pack("N", 7) . "ssh-rsa" .
-            $this->sshEncodeBuffer($details['rsa']['e']) .
-            $this->sshEncodeBuffer($details['rsa']['n']);
-        return "ssh-rsa " . base64_encode($buffer);
-    }
-
-    private function sshEncodeBuffer($buffer)
-    {
-        $len = strlen($buffer);
-        if (ord($buffer[0]) & 0x80) {
-            $len++;
-            $buffer = "\x00" . $buffer;
-        }
-        return pack("Na*", $len, $buffer);
+        return [$privateKeyPem, $publicKey];
     }
 
     private function containsGBKChinese($string)
