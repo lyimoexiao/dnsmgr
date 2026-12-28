@@ -62,7 +62,7 @@ git push origin v2.22.0-mod1
 
 - 构建使用仓库自带的 `GITHUB_TOKEN`，workflow 已声明 `packages: write`，无需额外 Secrets。
 - 源码按当前提交 SHA 从 GitHub 归档下载，镜像内容与触发构建的分支/标签一致。
-- GHCR 包首次发布后默认可能是 private。如果希望匿名拉取，需要在 GitHub 的 Package 设置里把包可见性改为 public；仓库本身保持 public，不会自动改可见性。
+- 本仓库当前的 GHCR 包为 public，可直接匿名拉取；仓库本身也保持 public，不自动改可见性。如果以后把包改为 private，需要先 `docker login ghcr.io`。
 - 如果推送时报 `permission denied`，检查 `Settings → Actions → General → Workflow permissions` 是否允许读写权限，以及 Package 是否允许该仓库写入。
 
 ## Release 与在线更新
