@@ -1131,7 +1131,7 @@ class DeployHelper
         'ugreen' => [
             'name' => '绿联NAS',
             'class' => 1,
-            'icon' => 'host.png',
+            'icon' => 'ugospro.png',
             'desc' => '更新绿联NAS（UGOS Pro）的SSL证书',
             'note' => '使用管理员账号登录。账号开启二次验证时，需要填写身份验证器（TOTP）密钥。绿联的访问令牌（ugpoa_v1）只用于 OpenCLI，不能用于控制面板证书部署。',
             'tasknote' => '系统会登录绿联NAS并导入证书。绿联UGOS不允许直接导入同名证书，续期时会先删除旧证书；证书已分配给服务时，会先临时切换到备用证书，导入完成后再切回。',
