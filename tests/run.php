@@ -18,7 +18,8 @@ if (!$files) {
 $failed = [];
 foreach ($files as $file) {
     echo "\n== " . basename($file) . "\n";
-    passthru(PHP_BINARY . ' ' . escapeshellarg($file), $code);
+    $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($file);
+    passthru($command, $code);
     if ($code !== 0) {
         $failed[] = basename($file);
     }
