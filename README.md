@@ -86,6 +86,9 @@ git merge upstream/main
 
 ## 致谢与许可
 
-基于 [netcccyun/dnsmgr](https://github.com/netcccyun/dnsmgr)，作者：消失的彩虹海（https://blog.cccyun.cn）。License：Apache-2.0。界面截图和完整上游功能说明见上游 README。
+- 上游项目：[netcccyun/dnsmgr](https://github.com/netcccyun/dnsmgr)
+- 上游作者：消失的彩虹海 · [blog.cccyun.cn](https://blog.cccyun.cn)
+- License：Apache-2.0
+- 界面截图和完整上游功能说明见上游 README。
 
 本仓库是个人自用 Mod，不提供商业支持。使用前请备份数据库、`.env` 和证书私钥；上游核心功能的问题请反馈给上游项目。
