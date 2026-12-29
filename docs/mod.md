@@ -64,7 +64,7 @@ OpenCLI 暴露的方法里没有证书导入；与证书相关的只有 `ctlserv
 
 ## 在线更新与版本
 
-- 版本格式：`v<upstream_version>-<mod_suffix>`，例如 `v2.22.0-mod1`。
+- 版本格式：`v<upstream_version>-<mod_suffix>`，例如 `v2.22.0-mod2`。
 - 在线更新读取本仓库 GitHub Releases，不再请求上游 `auth.cccyun.cc`。
 - 更新包内置 `vendor`，解压后直接覆盖站点根目录，不需要在服务器上重新执行 Composer。
 - 发版和更新细节见 [CI 与发布](ci.md#release-与在线更新)。

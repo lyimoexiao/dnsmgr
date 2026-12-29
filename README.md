@@ -42,7 +42,7 @@ docker run --name dnsmgr -dit -p 8081:80 \
 
 ## 版本与发版
 
-版本格式：`v<upstream_version>-<mod_suffix>`，例如 `v2.22.0-mod1`。
+版本格式：`v<upstream_version>-<mod_suffix>`，例如 `v2.22.0-mod2`。
 
 发版时更新 `config/app.php` 的 `upstream_version` / `mod_suffix`，推送 `v*` 标签；`Release` 和 `Docker Build` 会自动打包并发布。完整流程见 [docs/ci.md](docs/ci.md)。
 
