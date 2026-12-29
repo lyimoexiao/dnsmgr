@@ -23,7 +23,7 @@
 | 本 Mod | [lyimoexiao/dnsmgr](https://github.com/lyimoexiao/dnsmgr) |
 | 镜像 | `ghcr.io/lyimoexiao/dnsmgr` |
 | 默认分支 | `main`（自用 Mod 版本） |
-| 文档 | [OIDC 单点登录](docs/oidc.md) · [CI / 安全扫描 / GHCR](docs/ci.md) |
+| 文档 | [OIDC 单点登录](docs/oidc.md) · [CI / 安全扫描 / GHCR](docs/ci.md) · [Agent 开发文档](AGENTS.md) |
 
 - 本 Mod 以“够用、可维护”为原则，仅做增量增强，不改变上游核心业务逻辑。
 - 仓库保持 public；本 Mod 的改动维护在 `main`，上游更新通过 `upstream` remote 合并。
@@ -61,11 +61,11 @@ git merge upstream/main
 | 数据库 | `dbversion` 1049 | 新增 `user_oidc` 表，`dbversion` 1050；兼容 SQLite / MySQL 5.6+ |
 | Docker 镜像 | Docker Hub / 华为云 SWR | GHCR `ghcr.io/lyimoexiao/dnsmgr`，amd64/arm64，手动触发或 `v*` 标签构建 |
 | 镜像源码 | 上游 `main.zip` | 按当前提交 SHA 下载源码，镜像内容与触发构建的分支/标签一致 |
-| CI | 无 | PHP 8.2/8.3 语法、Composer 校验/安装、ThinkPHP 启动、SQLite 全新安装 |
+| CI | 无 | PHP 8.2/8.3 语法、Composer 校验/安装、回归测试、ThinkPHP 启动、SQLite 全新安装 |
 | 安全扫描 | Dependabot（actions/composer） | Dependabot（含 Docker）+ Composer audit + Dependency review + Trivy SARIF + Secret scanning / Push protection |
 | 依赖安全 | 锁定旧版本 | Guzzle 8.9.1、PHPMailer 7.5.0；`composer audit` 无已知漏洞 |
 | 在线更新 | 上游 `auth.cccyun.cc` 更新服务器 | 本仓库 GitHub Releases（`v*` 标签），不再请求上游更新服务器 |
-| 文档 | 上游 README | 新增 `docs/oidc.md`、`docs/ci.md` |
+| 文档 | 上游 README | 新增 `docs/oidc.md`、`docs/ci.md`、`AGENTS.md` 和 `docs/agent/` |
 
 > 仓库还启用了 Secret scanning、Secret scanning push protection、Dependabot alerts 和 Dependabot security updates；当前 Dependabot 开放告警为 0。
 
