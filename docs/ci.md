@@ -6,12 +6,22 @@
 
 | 工作流 | 文件 | 触发方式 | 作用 |
 | --- | --- | --- | --- |
-| `CI` | `.github/workflows/ci.yml` | push `main`、PR、手动 | PHP 8.2/8.3 语法检查、Composer 校验/安装、ThinkPHP 启动、SQLite 全新安装 |
+| `CI` | `.github/workflows/ci.yml` | push `main`、PR、手动 | PHP 8.2/8.3 语法检查、Composer 校验/安装、回归测试、ThinkPHP 启动、SQLite 全新安装 |
 | `Security` | `.github/workflows/security.yml` | push `main`、PR、每周一、手动 | Composer audit、Dependency review、Trivy 扫描 |
 | `Docker Build` | `.github/workflows/docker-build.yml` | 手动、推送 `v*` 标签 | 构建 amd64/arm64 镜像并推送到 GHCR |
 | `Release` | `.github/workflows/release.yml` | 推送 `v*` 标签 | 打包根目录结构的 zip、内置 vendor，并创建 GitHub Release |
 
 Dependabot 配置在 `.github/dependabot.yml`，会检查 Composer、GitHub Actions 和 Docker 基础镜像。
+
+## 本地回归测试
+
+安装依赖后运行：
+
+```bash
+php tests/run.php
+```
+
+`tests/run.php` 会自动发现并逐个执行 `tests/*-test.php`，每个文件在独立 PHP 进程中运行。新增功能测试只要按 `*-test.php` 命名，不需要修改 CI 或测试入口。
 
 ## GHCR 镜像
 

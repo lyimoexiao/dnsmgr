@@ -60,11 +60,8 @@ jobs:
           php think list >/dev/null
           php think route:list >/dev/null
 
-      - name: SSH key conversion test
-        run: php tests/ssh-key-test.php
-
-      - name: Update version comparison test
-        run: php tests/update-version-test.php
+      - name: Regression tests
+        run: php tests/run.php
 
       - name: SQLite install smoke test
         if: matrix.php == '8.3'
